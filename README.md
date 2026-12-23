@@ -1,6 +1,6 @@
 # Eddy-current decay in conducting discs of arbitrary thickness
 
-Numerical data and scripts accompanying the manuscript by **Leonardo A. S. Inácio**, **Vinícius C. da Silva**, and **André von Borries Lopes** (Department of Mechanical Engineering, University of Brasília).
+Numerical data and scripts accompanying the manuscript by **Leonardo A. S. Inácio**, **Vinícius C. Silva**, and **André B. Lopes** (Department of Mechanical Engineering, University of Brasília).
 
 The aspect ratio is $\varepsilon = b/a$, where the conducting disc has radius $a$ and thickness $2b$. All tabulated decay times are scaled by $\mu_0 \sigma a^2$.
 
