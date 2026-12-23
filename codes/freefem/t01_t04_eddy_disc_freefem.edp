@@ -1,0 +1,150 @@
+// Axisymmetric finite-element eigenproblem for eddy-current decay
+// in a homogeneous, non-magnetic conducting disc of aspect ratio eps = b/a.
+//
+// Weak form on the upper half of the meridional section (x = r/a, y = z/a):
+//   int_{Omega_total} (phi_r v_r + phi_z v_z + phi v / r^2) r dr dz
+//     = lambda * int_{Omega_cond} phi v r dr dz
+//
+// Example (four Brandt benchmark geometries):
+//   FreeFem++ codes/freefem/t01_t04_eddy_disc_freefem.edp -brandt 1 -Rout 40 -nev 10 -ncond 48 -nout 48 -parity 0 -out freefem_rerun.csv
+
+load "Element_P3"
+include "getARGV.idp"
+
+int  runBrandt = getARGV("-brandt", 1);
+real epsSingle = getARGV("-eps", 1.0);
+real Rout      = getARGV("-Rout", 40.0);
+int  nev       = getARGV("-nev", 10);
+int  ncond     = getARGV("-ncond", 48);
+int  nout      = getARGV("-nout", 48);
+int  parity    = getARGV("-parity", 0);   // 0 = even (natural BC at z=0), 1 = odd
+string outCsv  = getARGV("-out", "freefem_t01_t04_results.csv");
+
+int Midplane  = 1;
+int Outer     = 2;
+int Axis      = 3;
+int Interface = 4;
+
+int nCases = runBrandt ? 4 : 1;
+real[int] epsList(nCases);
+if (runBrandt) {
+    epsList[0] = 0.15;
+    epsList[1] = 0.30;
+    epsList[2] = 1.0;
+    epsList[3] = 3.0;
+} else {
+    epsList[0] = epsSingle;
+}
+
+ofstream fout(outCsv);
+fout.precision(14);
+fout << "epsilon,mode,parity,lambda,T,q,Lambda,method,Nr,Nz,element_order,outer_radius,ndof,residual,runtime_s\n";
+
+for (int ic = 0; ic < nCases; ++ic) {
+    real eps = epsList[ic];
+    real tStart = clock();
+
+    real Rext = max(Rout, 4.0 * max(1.0, eps));
+    int nzCond = max(12, int(ncond * min(eps, 2.0)));
+    int nArc   = max(32, int(0.75 * nout));
+
+    // Graded meridional domain: conductor (0, 1) x (0, eps) inside quarter-disc of radius Rext
+    border bCondBottom(t = 0, 1) { x = t;                                    y = 0;                                   label = Midplane;  }
+    border bExtBottom (t = 0, 1) { x = 1.0 + (Rext - 1.0) * (t^2.5);         y = 0;                                   label = Midplane;  }
+    border bOuterArc  (t = 0, 1) { x = Rext * cos(0.5*pi*t);                 y = Rext * sin(0.5*pi*t);                label = Outer;     }
+    border bExtAxis   (t = 0, 1) { x = 0;                                    y = eps + (Rext - eps) * ((1.0-t)^2.5);  label = Axis;      }
+    border bCondAxis  (t = 0, 1) { x = 0;                                    y = eps * (1.0 - t);                     label = Axis;      }
+    border bCondRight (t = 0, 1) { x = 1.0;                                  y = eps * t;                             label = Interface; }
+    border bCondTop   (t = 0, 1) { x = 1.0 - t;                              y = eps;                                 label = Interface; }
+
+    mesh Th = buildmesh(
+        bCondBottom(ncond)
+        + bExtBottom(nout)
+        + bOuterArc(nArc)
+        + bExtAxis(nout)
+        + bCondAxis(nzCond)
+        + bCondRight(nzCond)
+        + bCondTop(ncond)
+    );
+
+    int regCond = Th(0.5, 0.5 * eps).region;
+
+    // Switch P2 to P1 or P3 here for polynomial-order studies
+    fespace Vh(Th, P2);
+    int elemOrder = 2;
+    string methodName = "FreeFEM_P2";
+
+    // Interior 7-point Gauss quadrature (qf5pT) avoids evaluating 1/x on the axis x = 0
+    varf vKeven(u, v) =
+        int2d(Th, qft=qf5pT)( x * (dx(u)*dx(v) + dy(u)*dy(v)) + (u*v) / max(x, 1e-15) )
+        + on(Axis, u = 0)
+        + on(Outer, u = 0);
+
+    varf vKodd(u, v) =
+        int2d(Th, qft=qf5pT)( x * (dx(u)*dx(v) + dy(u)*dy(v)) + (u*v) / max(x, 1e-15) )
+        + on(Axis, u = 0)
+        + on(Outer, u = 0)
+        + on(Midplane, u = 0);
+
+    varf vM(u, v) =
+        int2d(Th, regCond, qft=qf5pT)( x * u * v );
+
+    varf vDirEven(u, v) = on(Axis, u = 1) + on(Outer, u = 1);
+    varf vDirOdd(u, v)  = on(Axis, u = 1) + on(Outer, u = 1) + on(Midplane, u = 1);
+
+    matrix K;
+    real[int] dirVec(Vh.ndof);
+    if (parity == 0) {
+        K = vKeven(Vh, Vh, solver=sparsesolver);
+        dirVec = vDirEven(0, Vh, tgv=1);
+    } else {
+        K = vKodd(Vh, Vh, solver=sparsesolver);
+        dirVec = vDirOdd(0, Vh, tgv=1);
+    }
+    matrix M = vM(Vh, Vh);
+
+    real[int] freeMask(Vh.ndof);
+    freeMask = 1.0;
+    freeMask -= dirVec;
+
+    real[int] ev(nev);
+    Vh[int]   evec(nev);
+
+    int kConv = EigenValue(
+        K, M,
+        sym    = true,
+        sigma  = 0.0,
+        value  = ev,
+        vector = evec,
+        tol    = 1e-12,
+        maxit  = 0,
+        ncv    = max(2*nev + 10, 32)
+    );
+
+    real dt = clock() - tStart;
+    string parStr = (parity == 0) ? "even" : "odd";
+
+    cout << "eps = " << eps << " | " << methodName << " | ndof = " << Vh.ndof
+         << " | R_out = " << Rext << " | time = " << dt << " s\n";
+
+    for (int i = 0; i < min(nev, kConv); ++i) {
+        real lam  = ev[i];
+        real Tval = 1.0 / lam;
+        real qval = eps * lam;
+        real Lval = qval / pi;
+
+        real[int] Ku = K * evec[i][];
+        real[int] Mu = M * evec[i][];
+        real[int] rVec = Ku - lam * Mu;
+        rVec = rVec .* freeMask;
+        real res = rVec.l2 / max(1e-30, abs(lam) * Mu.l2);
+
+        fout << eps << "," << (i + 1) << "," << parStr << ","
+             << lam << "," << Tval << "," << qval << "," << Lval << ","
+             << methodName << "," << ncond << "," << nzCond << ","
+             << elemOrder << "," << Rext << "," << Vh.ndof << ","
+             << res << "," << dt << "\n";
+    }
+}
+
+cout << "Saved results to " << outCsv << "\n";
