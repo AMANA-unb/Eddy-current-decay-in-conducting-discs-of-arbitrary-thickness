@@ -24,8 +24,8 @@ Outputs are written to `output/`.
 
 - `reproduce.py` — builds Table 1, checks the four benchmark comparisons, verifies the spectral bounds over the 884-point sweep, and optionally plots Figures 1 and 2.
 - `spectral_benchmark.py` — driver to recompute the free-space spectral benchmark at any aspect ratio (e.g., $\varepsilon = 0.15, 0.30, 1.0, 3.0$).
-- `codes/t02_integral_spectral.py` — radial–axial Jacobi–Legendre spectral solver for the free-space integral operator.
-- `codes/t05_thin_disc.py` — Hurley–Siew matrix solver for the thin-disc limit ($q_* \simeq 2.75475474221511$).
+- `codes/t02_integral_spectral.py` — spectral solver for the free-space integral operator.
+- `codes/t05_thin_disc.py` — HS Matrix solver for the thin-disc limit ($q_* \simeq 2.75475474221511$).
 - `codes/freefem/t01_t04_eddy_disc_freefem.edp` — axisymmetric FreeFEM++ finite-element script on a graded meridional triangular mesh.
 - `data/` — archived datasets used in the manuscript:
   - `brandt_comparison.csv`: fundamental-mode benchmark comparison against Brandt (1998, *Phys. Rev. B* **58**, 6523).
