@@ -1,0 +1,175 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[british]{babel}
+\usepackage{amsmath,amssymb,lmodern}
+\usepackage[margin=24mm,top=25mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{fancyhdr,xcolor}
+\definecolor{discblue}{HTML}{135879}
+\usepackage[colorlinks=true,urlcolor=discblue,linkcolor=discblue]{hyperref}
+\hypersetup{pdftitle={A uniform error bound for the harmonic interpolation},
+pdfauthor={L. A. S. Inácio, V. C. da Silva and A. von Borries Lopes}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{discblue} Eddy-current decay in conducting discs of arbitrary thickness}
+\fancyhead[R]{\small\sffamily Supplement}
+\fancyfoot[L]{\footnotesize\sffamily L. A. S. Inácio, V. C. da Silva and A. von Borries Lopes}
+\fancyfoot[R]{\small\sffamily S\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\newcommand{\dd}{\,\mathrm d}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\T}{\widehat{\tau}_1}
+\newcommand{\subhead}[1]{\par\smallskip{\color{discblue}\sffamily\bfseries #1}\par\nobreak}
+\newcommand{\stitle}[1]{{\large\color{discblue}\sffamily\bfseries #1\par}\nobreak}
+\newcommand{\dlmf}[2]{\href{https://dlmf.nist.gov/#1}{DLMF #2}}
+\begin{document}
+\setlength{\abovedisplayskip}{6pt}
+\setlength{\belowdisplayskip}{6pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\raggedbottom
+{\Large\sffamily\bfseries\color{discblue} A uniform error bound for the harmonic interpolation\par}
+\smallskip
+We use the notation of the main article and measure lengths in units of the disc radius. Write $j=j_{0,1}$, $J=j^2$, $Q=q_*$ and $\eps=b/a$. For the longest decay time of axisymmetric azimuthal currents, the harmonic interpolation (5.6) satisfies
+\begin{equation}\tag{S1}
+ H(\eps)=\frac{\eps}{Q+J\eps},\qquad
+ 0<1-\frac{H(\eps)}{\T(\eps)}<0.19\qquad(\eps>0).
+\end{equation}
+Here $Q$ is the exact variational constant in (3.57). The proof uses neither finite-element data nor a search over aspect ratios. The maximum of $6.76\%$ reported in the article refers to the 884 sampled geometries.
+
+\stitle{S1. Comparison with the plate bounds}
+For $p>0$ let $z_p\tan z_p=p\eps$ with $0<z_p<\pi/2$. By (3.17) and (3.68),
+\[
+ \frac{\sin^2 z_Q}{Q^2}<\T(\eps)<\frac{\sin^2 z_j}{J}.
+\]
+We use the enclosures $5.783<J<5.784$ and $2.7<Q<2.756$ proved in section S3.
+
+\subhead{The upper limit on the relative error}
+Put $z=z_j$ and $r=1.1461>Q/j$. The upper plate bound gives
+\[
+ \frac{\T}{H}<\sin^2 z+\frac{Q}{j}\frac{\sin(2z)}{2z}
+ < U(z)=\sin^2 z+r\frac{\sin(2z)}{2z}.
+\]
+The partial fraction expansion of the cotangent (\dlmf{4.22.E3}{4.22.3}) yields
+\[
+ U'(z)=\sin(2z)\,[1-2rG(z)],\qquad
+ G(z)=\frac{1-2z\cot(2z)}{(2z)^2}
+     =2\sum_{n=1}^{\infty}\frac{1}{(n\pi)^2-4z^2}.
+\]
+Thus $G$ increases strictly from $1/3$ to infinity. Since
+$G(0.894)<1/(2r)<G(0.8942)$, the unique maximiser of $U$ lies between these two arguments. On $(0,\pi)$, $\sin x/x$ decreases because $(\sin x-x\cos x)'=x\sin x>0$. Bounding the two terms of $U$ at opposite ends of the interval gives
+\[
+ \frac{\T}{H}<\sin^2(0.8942)+r\frac{\sin(1.788)}{1.788}
+ <1.234<\frac{100}{81}.
+\]
+Hence $1-H/\T<0.19$ for every $\eps>0$. It remains to prove that $H<\T$.
+
+\subhead{Underestimation for $0<\eps\leq 0.48$}
+Now take $z=z_Q$. We have $z<0.95$ since $0.95\tan(0.95)>0.48\cdot 2.756$. Differentiating the same cotangent expansion on compact subintervals of $(0,\pi)$ gives
+\[
+ \csc^2 z-\frac{\cot z}{z}
+   =4\sum_{n=1}^{\infty}\frac{(n\pi)^2}{[(n\pi)^2-z^2]^2}.
+\]
+Each summand increases with $z$. At $z=0.95$ the sum including the factor $4$ is less than $0.759$, whereas $J/Q^2>0.761$. Since $1/H=J+Q^2\cot z/z$, we obtain $H<\sin^2 z/Q^2<\T$.
+
+\newpage
+\stitle{S2. Underestimation for $\eps\geq 0.48$}
+For larger aspect ratios we use the radial mode of the long cylinder as an axially uniform trial current in (3.54). For $0\leq\rho\leq1$ define
+\[
+ g(\rho)=\frac{J_0(j\rho)}{jJ_1(j)},\qquad
+ f(\rho)=-\sqrt{2}\,g'(\rho)=\frac{\sqrt{2}\,J_1(j\rho)}{J_1(j)}.
+\]
+Extend both profiles by zero. The Bessel equations and $J_0(j)=0$ give
+$\int_0^1 f^2\rho\dd\rho=1$ and $\int_0^1g^2\rho\dd\rho=1/(2J)$.
+Integrating the two Bessel equations of order zero against each other, then integrating by parts for $f$, gives
+\[
+ F(k)=\int_0^1 g(\rho)J_0(k\rho)\rho\dd\rho
+      =\frac{J_0(k)}{J-k^2},\qquad
+ \widehat f(k)=\sqrt{2}\,kF(k).
+\]
+The singularity at $k=j$ is removable. The weight in (3.52) is $p(k)=2k^3F(k)^2$, so Parseval's identity of order zero gives $\int_0^\infty p(k)k^{-2}\dd k=1/J$. The axial average is
+\[
+ \frac{1}{2\eps}\int_{-\eps}^{\eps}\int_{-\eps}^{\eps}
+ \frac{e^{-k|z-z'|}}{2k}\dd z'\dd z
+ =\frac{1}{k^2}-\frac{1-e^{-2\eps k}}{2\eps k^3}.
+\]
+Consequently (3.54) gives
+\[
+ \T\geq\frac1J-\frac{C-I(\eps)}{\eps},\qquad
+ C=\int_0^\infty F(k)^2\dd k,\qquad
+ I(\eps)=\int_0^\infty e^{-2\eps k}F(k)^2\dd k.
+\]
+It therefore suffices to show $C<I(\eps)+Q\eps/[J(Q+J\eps)]$.
+
+\subhead{An upper bound for $C$}
+Since $g\geq0$ and $F(0)=1/J$, the function $Jg(\rho)/(2\pi)$ is a probability density on the unit disc. Its first coordinate $X$ has an even, bounded density on $[-1,1]$ with characteristic function $\mathbb E\cos(kX)=JF(k)$. Applying Parseval's identities for the Fourier transform and the Fourier series of this density gives
+\[
+ C=\frac{\pi}{2J^2}+\pi\sum_{n=1}^\infty F(n\pi)^2.
+\]
+We have $|J_0(\pi)|<0.3043$ and $J_0(2\pi)^2+J_1(2\pi)^2<0.1$. Since
+$(J_0^2+J_1^2)'(x)=-2J_1(x)^2/x$, the latter also bounds $J_0(n\pi)^2$ for $n\geq2$. With $D=5.784$ and $\sum_{n\geq2}n^{-4}\leq 1/16+\int_2^\infty x^{-4}\dd x=5/48$,
+\[
+ C<\frac{\pi}{2(5.783)^2}+\frac{\pi(0.3043)^2}{(\pi^2-D)^2}
+    +\frac{0.1\,(5/48)}{\pi^3[1-D/(4\pi^2)]^2}<0.0649 .
+\]
+
+\subhead{A lower bound for the complementary terms}
+The expansion of $JF$ at zero gives $\mathbb E[X^2]/2=1/4-1/J<0.078$. Thus $\cos x\geq1-x^2/2$ implies $JF(k)\geq1-0.078k^2>0$ on $[0,3]$. Put $\eps_0=0.48$. Setting $k=\eps_0 u/\eps$ and restricting to $0\leq u\leq3$ gives
+\[
+ \eps I(\eps)\geq\frac{\eps_0}{D^2}\int_0^3 e^{-2\eps_0 u}
+ (1-0.078u^2)^2\dd u>0.01174=:A .
+\]
+For the last inequality we use the Taylor polynomial of degree 11 at zero for the exponential. The remainder is positive for $u>0$. Put $q=2.7$ and $y=\eps/(q+D\eps)$. By monotonicity in $Q$ and $J$ and the arithmetic--geometric mean inequality,
+\[
+ I(\eps)+\frac{Q\eps}{J(Q+J\eps)}
+ >\frac{A}{qy}+\frac{qy}{D}-\frac{AD}{q}
+ \geq 2\sqrt{\frac{A}{D}}-\frac{AD}{q}>0.06495>C .
+\]
+This proves $H<\T$ throughout the remaining range and completes the proof of (S1).
+
+\newpage
+\stitle{S3. Enclosures of the radial constants}
+The estimates in sections S1 and S2 need only coarse bounds on the two radial constants. This section derives them without assuming the precision of the spectral calculation.
+
+\subhead{The first Bessel zero}
+The power series for $J_0$ gives $J_0(\sqrt{5.783})>0$ and $J_0(\sqrt{5.784})<0$. For $0<x\leq3$ put $v=x^2/4$. The alternating tail of the series for $J_1$ yields
+\[
+ \frac{2J_1(x)}{x}\geq1-\frac v2+\frac{v^2}{12}-\frac{v^3}{144}>0,
+\]
+since the polynomial decreases on $[0,9/4]$ and is positive at its right endpoint. Thus $J_0'=-J_1<0$ on $(0,3]$, so the zero is the first and $5.783<J<5.784$.
+
+\subhead{The thin-disc constant}
+By Parseval's identity and (3.57), $1/Q$ is the largest eigenvalue of the matrix $M$ representing twice the sheet operator in the radial basis (5.2) at unit radius. Substituting (5.3) into the Weber--Schafheitlin integral (\dlmf{10.22.E57}{10.22.57}, with exponent $2$) gives, for $m,n\geq0$,
+\[
+ M_{mn}=\int_0^\infty\widehat\psi_m(k)\widehat\psi_n(k)\dd k
+ =\frac{4\sqrt{(m+1)(n+1)}}{\pi[1-4(m-n)^2](m+n+3/2)(m+n+5/2)} .
+\]
+The Rayleigh quotient of $(1,-0.35,0,\ldots)$ exceeds $0.36289>1/2.756$. Hence $Q<2.756$.
+
+For the reverse estimate set $w=(8,3,1,1,\ldots)$ and $D_0=32/(15\pi)$. The bound on the entries below follows from $2\sqrt{(m+1)(n+1)}\leq m+n+2$. We also use a telescoping sum.
+\[
+ |M_{mn}|\leq \frac{D_0}{(m+n+2)|1-4(m-n)^2|},\qquad
+ \sum_{\ell=N}^{\infty}\frac{1}{4\ell^2-1}=\frac{1}{2(2N-1)}
+ \quad(N\geq 1).
+\]
+For $m=0,1,2$, use the exact entries through $n=4$ and the telescoping sum for the tail. The weighted row sums satisfy
+\[
+ R_m=\frac{1}{w_m}\sum_{n\geq0}|M_{mn}|w_n
+ \leq \frac{1}{w_m}\sum_{n=0}^4|M_{mn}|w_n+
+ \frac{D_0}{2(m+7)(9-2m)w_m}.
+\]
+This gives $R_0<0.368$, $R_1<0.364$ and $R_2<0.351$. For $m\geq3$, extending the unweighted sum in $n-m$ to all integers and adding the excess weights at $n=0,1$ gives
+\[
+ R_m\leq\frac{D_0}{m+2}\left(2+\frac{7}{4m^2-1}
+       +\frac{2}{4(m-1)^2-1}\right)<0.318.
+\]
+By symmetry, Schur's test gives $1/Q\leq0.368<1/2.7$. We conclude that $2.7<Q<2.756$.
+
+\subhead{Verification of the scalar inequalities}
+All decimals are exact rationals. The script
+\texttt{verify\_interpolation.py} checks the inequalities using integer and rational arithmetic. It requires only the Python standard library. To reproduce the checks by hand, bracket $\pi$ between $3.14159265358979323846$ and this number plus $10^{-20}$ using Machin's identity. Enclose positive square roots by adjacent multiples of $10^{-14}$ using integer square roots.
+
+For $J_0$ and $J_1$ use the series
+$\sum_{m\geq0}(-1)^m(x/2)^{2m+\nu}/[m!(m+\nu)!]$ with $\nu=0,1$, respectively, stopping at indices 36 and 37 to enclose each value. For sine and cosine use indices 10 and 11 of their alternating series. The tails decrease in magnitude at these indices for all arguments used here. For the exponential integral in section S2 integrate the polynomial term by term using $\int_0^3 u^m\dd u=3^{m+1}/(m+1)$.
+\end{document}
