@@ -1,191 +1,203 @@
 #!/usr/bin/env python3
-"""Reproduce Table 1, check spectral bounds across the sweep, and optionally plot Figures 1 and 2.
-
-Uses only the Python 3 standard library unless --plots is passed (which requires Matplotlib).
-"""
+"""Reproduce Table 1 and audit all 884 decay times used for Figures 1 and 2."""
 
 import argparse
 import csv
-import math
 from pathlib import Path
 
-Q_STAR = 2.75475474221511
-J01 = 2.4048255576957727
+import numpy as np
+from scipy.special import jn_zeros, kve
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / 'data'
+J = jn_zeros(0, 1)[0]
+Q = 2.75475474221511
 
 
-def plate_decay_time(k: float, eps: float) -> float:
-    """Dimensionless fundamental decay time of an infinite plate at radial wavenumber k."""
-    ke = k * eps
-    if ke < 1e-12:
-        x = math.sqrt(ke) * (1.0 - ke / 6.0)
-    else:
-        lo = 0.0
-        hi = 0.5 * math.pi - 1e-14
-        while hi * math.tan(hi) < ke:
-            hi = 0.5 * (hi + 0.5 * math.pi)
-        for _ in range(100):
-            mid = 0.5 * (lo + hi)
-            if mid * math.tan(mid) < ke:
-                lo = mid
-            else:
-                hi = mid
-            if hi - lo < 1e-15:
-                break
-        x = 0.5 * (lo + hi)
-    return 1.0 / (k * k + (x / eps) ** 2)
+def read(path):
+    with path.open(encoding='utf-8-sig', newline='') as file:
+        return list(csv.DictReader(file))
 
 
-def harmonic_interpolation(eps: float) -> float:
-    return 1.0 / (Q_STAR / eps + J01 * J01)
-
-
-def read_csv_rows(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
-
-
-def build_table1(data_dir: Path, out_dir: Path) -> list[dict[str, float]]:
-    rows = read_csv_rows(data_dir / "brandt_comparison.csv")
-    table = []
-    for r in rows:
-        eps = float(r["epsilon"])
-        tau_sp = eps / (math.pi * float(r["Lambda_spectral"]))
-        tau_ff = eps / (math.pi * float(r["Lambda_FreeFEM_P2"]))
-        tau_br = eps / (math.pi * float(r["Lambda_published_Brandt1998"]))
-        rel_ff = abs(tau_sp - tau_ff) / tau_sp
-        table.append({
-            "epsilon": eps,
-            "tau_spectral": tau_sp,
-            "tau_fem": tau_ff,
-            "tau_brandt": tau_br,
-            "rel_diff_spectral_fem": rel_ff,
-        })
-
-    out_file = out_dir / "table1_benchmark.csv"
-    with out_file.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(table[0].keys()))
+def write(path, rows):
+    with path.open('w', encoding='utf-8', newline='') as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
-        writer.writerows(table)
+        writer.writerows(rows)
 
-    print("Table 1 (dimensionless fundamental decay time):")
-    print("  eps  |  Spectral  |    FEM     |  Brandt    | rel diff")
-    for row in table:
-        print(
-            f" {row['epsilon']:4.2f}  | {row['tau_spectral']:.7f}  | "
-            f"{row['tau_fem']:.7f}  | {row['tau_brandt']:.7f}  | {row['rel_diff_spectral_fem']:.2e}"
-        )
-    max_diff = max(row["rel_diff_spectral_fem"] for row in table)
-    assert max_diff < 5e-5, f"Benchmark discrepancy exceeded 5e-5: {max_diff:.2e}"
+
+def table1(out):
+    """Convert the archived Lambda columns as in (5.5), retaining the P2 check."""
+    rows = read(DATA / 'brandt_comparison.csv')
+    p2 = {float(r['epsilon']): r for r in read(DATA / 'freefem_t01_t04_results.csv')
+          if r['mode'] == '1' and r['parity'] == 'even'}
+    if len(rows) != 4 or {float(r['epsilon']) for r in rows} != set(p2) or len(p2) != 4:
+        raise ValueError('Expected four matching benchmark aspect ratios')
+    table = []
+    print('Table 1 derived from Lambda. The last columns check independently rounded P2 data.')
+    print(' eps    Spectral   FEM (P2)    Brandt    rel. diff   stored T   FEM minus T')
+    for r in rows:
+        e = float(r['epsilon'])
+        sp, fem, br = (e / (np.pi * float(r[key])) for key in
+                       ('Lambda_spectral', 'Lambda_FreeFEM_P2', 'Lambda_published_Brandt1998'))
+        diff = abs(fem / sp - 1)
+        t = float(p2[e]['T'])
+        if float(p2[e]['Lambda']) != float(r['Lambda_FreeFEM_P2']):
+            raise ValueError(f'Inconsistent P2 Lambda at epsilon={e}')
+        print(f'{e:5.2f}  {sp:.7f}  {fem:.7f}  {br:.7f}   {diff:.2e}   {t:.7f}  {fem-t:+.3e}')
+        table.append(dict(epsilon=e, tau_spectral=sp, tau_fem=fem, tau_brandt=br,
+                          rel_diff_spectral_fem=diff, stored_T_p2=t, fem_minus_T_p2=fem-t))
+    write(out / 'table1_benchmark.csv', table)
+    if not all(0 <= r['rel_diff_spectral_fem'] < 5e-5 for r in table):
+        raise ValueError('Spectral and P2 times must agree to within 0.005%')
     return table
 
 
-def check_sweep(data_dir: Path, out_dir: Path) -> list[dict[str, float]]:
-    rows = read_csv_rows(data_dir / "sweep.csv")
-    results = []
-    violations = 0
-    prev_tau = -1.0
-
-    for r in rows:
-        eps = float(r["epsilon"])
-        tau = float(r["T"])
-        t_lo = plate_decay_time(Q_STAR, eps)
-        t_hi = plate_decay_time(J01, eps)
-        tau_h = harmonic_interpolation(eps)
-        err_pct = 100.0 * (1.0 - tau_h / tau)
-
-        if not (t_lo < tau <= t_hi):
-            violations += 1
-        assert tau > prev_tau, f"Non-monotonic decay time at eps={eps}"
-        prev_tau = tau
-
-        results.append({
-            "epsilon": eps,
-            "tau1": tau,
-            "lower_bound": t_lo,
-            "upper_bound": t_hi,
-            "tau_harmonic": tau_h,
-            "rel_underestimation_pct": err_pct,
-        })
-
-    out_file = out_dir / "sweep_bounds_and_interpolation.csv"
-    with out_file.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
-        writer.writeheader()
-        writer.writerows(results)
-
-    peak = max(results, key=lambda d: d["rel_underestimation_pct"])
-    print(f"\nSweep check ({len(results)} aspect ratios):")
-    print(f"  Bound violations : {violations}")
-    print(
-        f"  Max harmonic underestimation : {peak['rel_underestimation_pct']:.2f}% "
-        f"at eps = {peak['epsilon']:.4f}"
-    )
-    assert violations == 0, f"Found {violations} bound violations!"
-    return results
+def plate(k, eps):
+    """Solve z tan(z) = k epsilon on (0, pi/2) by vectorised bisection."""
+    a, b = np.zeros_like(eps), np.full_like(eps, np.pi / 2)
+    for _ in range(64):
+        z = (a + b) / 2
+        left = z * np.tan(z) < k * eps
+        a, b = np.where(left, z, a), np.where(left, b, z)
+    return 1 / (k*k + (z / eps)**2)
 
 
-def make_plots(table1: list[dict[str, float]], sweep: list[dict[str, float]], out_dir: Path) -> None:
+def sweep(legacy):
+    """Replace only the Q3 rows in memory, without rounding or nearest-neighbour matching."""
+    rows = read(DATA / 'sweep.csv')
+    keys = {float(r['epsilon']) for r in rows if r['method'] == 'FEM_Q3'}
+    if len(keys) != 244:
+        raise ValueError('Expected 244 distinct archived FEM aspect ratios')
+    if legacy:
+        return rows
+    revised = read(DATA / 'fem_q3.csv')
+    by_eps = {float(r['epsilon']): r for r in revised}
+    if len(revised) != 244 or set(by_eps) != keys:
+        raise ValueError('Missing, duplicate or unexpected aspect ratios in fem_q3.csv')
+    for r in revised:
+        if (r.keys() != rows[0].keys() or r['method'] != 'FEM_Q3' or
+                not 0 <= float(r['residual']) < np.inf):
+            raise ValueError('Check the column names, method and residuals in fem_q3.csv')
+    return [by_eps[float(r['epsilon'])] if r['method'] == 'FEM_Q3' else r for r in rows]
+
+
+def audit(rows, out):
+    eps, tau, lam = np.array([[float(r[k]) for k in ('epsilon', 'T', 'lambda')]
+                              for r in rows]).T
+    if (len(rows) != 884 or eps[0] != 1e-6 or eps[-1] != 1e3 or
+            not np.all(np.diff(eps) > 0) or not np.all(np.isfinite(tau) & (tau > 0))):
+        raise ValueError('Expected 884 positive times in increasing order of epsilon from 1e-6 to 1e3')
+    if not all(r['mode'] == '1' and r['parity'] == 'even' for r in rows):
+        raise ValueError('Expected the fundamental even mode')
+    spectral = [r['method'].startswith('Spectral_') for r in rows[:640]]
+    cubic = [r['method'] == 'FEM_Q3' and r['element_order'] == '3' for r in rows[640:]]
+    if not (all(spectral) and all(cubic) and eps[639] == 3):
+        raise ValueError('Expected 640 spectral samples up to epsilon=3 and 244 cubic FEM samples above it')
+
+    write(out / 'sweep.csv', rows)
+    q = np.array([float(r['q']) for r in rows])
+    cap = np.array([float(r['Lambda']) for r in rows])
+    lo, hi = plate(Q, eps), plate(J, eps)
+    s = np.pi / (2 * eps)
+    # Scaled Bessel functions cancel the common exponential, even for very thin discs.
+    lk = 1 / (J*J + s*s + 2*s*kve(0, s) / kve(1, s))
+    harmonic = 1 / (Q / eps + J*J)
+    err = 100 * (1 - harmonic / tau)
+    data = dict(epsilon=eps, tau1=tau, lower_bound=lo, upper_bound=hi, tau_harmonic=harmonic,
+                rel_underestimation_pct=err, lower_K=lk, margin_plate=tau-lo,
+                margin_K=tau-lk, margin_upper=hi-tau, method=[r['method'] for r in rows])
+    write(out / 'sweep_bounds_and_interpolation.csv', [dict(zip(data, row)) for row in zip(*data.values())])
+
+    checks = {
+        'T lambda consistent with archived precision': np.abs(tau * lam - 1) < 2e-12,
+        'q = epsilon lambda': np.abs(q / (eps * lam) - 1) < 2e-12,
+        'Lambda = q / pi': np.abs(np.pi * cap / q - 1) < 2e-12,
+        'T strictly increasing': np.r_[True, np.diff(tau) > 0],
+        'T / epsilon strictly decreasing': np.r_[True, np.diff(tau / eps) < 0],
+        'Plate bounds': (lo < tau) & (tau < hi),
+        'K1 lower bound': lk <= tau,
+        'Harmonic error in (0, 19%)': (0 < err) & (err < 19),
+    }
+    print(f'\nSweep ({len(spectral)} spectral and {len(cubic)} cubic FEM samples)')
+    for name, passed in checks.items():
+        bad = eps[~passed]
+        first = f', first at epsilon={bad[0]:.10g}' if bad.size else ''
+        print(f'  {name}: {bad.size} violations{first}')
+    minimum = np.argmin(tau-lk)
+    print(f'  Minimum T - L_K = {(tau-lk)[minimum]:+.10e} at epsilon={eps[minimum]:.10g}')
+    peak = np.argmax(err)
+    print(f'  Largest sampled harmonic error = {err[peak]:.8f}% at epsilon={eps[peak]:.10g}')
+    return data, all(np.all(mask) for mask in checks.values())
+
+
+def plots(table, data, out):
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import NullLocator
 
-    sub = [r for r in sweep if r["epsilon"] >= 1e-3]
-    eps = [r["epsilon"] for r in sub]
-    tau = [r["tau1"] for r in sub]
-    lo = [r["lower_bound"] for r in sub]
-    hi = [r["upper_bound"] for r in sub]
-    tau_h = [r["tau_harmonic"] for r in sub]
-    err = [r["rel_underestimation_pct"] for r in sub]
+    def axes(title, top, ticks):
+        fig, ax = plt.subplots(figsize=(6.4, 4.2))
+        fig.subplots_adjust(left=.11, bottom=.12, right=.91, top=.89)
+        ax.set_xscale('log')
+        ax.set(xlim=(1e-3, 1e3), ylim=(0, top), yticks=ticks)
+        ax.xaxis.set_minor_locator(NullLocator())
+        ax.spines[:].set_visible(False)
+        ax.tick_params(direction='inout', length=5)
+        for point in [(1.055, 0), (0, 1)]:
+            ax.annotate('', point, (0, 0), xycoords='axes fraction',
+                        arrowprops=dict(arrowstyle='-|>', color='black', lw=1.1, shrinkA=0, shrinkB=0))
+        ax.text(1.07, 0, r'$\varepsilon$', transform=ax.transAxes, va='center', fontsize=13)
+        ax.text(0, 1.025, title, transform=ax.transAxes, ha='center' if title.startswith('$') else 'left',
+                fontsize=12)
+        return fig, ax
 
-    # Figure 1
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    ax.fill_between(eps, lo, hi, alpha=0.2, label="Analytical bounds")
-    ax.plot(eps, tau, lw=1.8, label="Reference decay time")
-    ax.plot(eps, tau_h, "--", lw=1.4, label="Harmonic interpolation")
-    ax.axhline(1.0 / (J01 ** 2), ls=":", color="0.4", lw=1.0, label=r"$j_{0,1}^{-2}$")
-    ax.scatter(
-        [r["epsilon"] for r in table1],
-        [r["tau_brandt"] for r in table1],
-        color="k", s=24, zorder=5, label="Brandt (1998)",
-    )
-    ax.set_xscale("log")
-    ax.set_xlim(1e-3, 1e3)
-    ax.set_xlabel(r"$\varepsilon = b/a$")
-    ax.set_ylabel(r"$\hat{\tau}_1$")
-    ax.legend(frameon=False, fontsize=8.5)
-    fig.tight_layout()
-    fig.savefig(out_dir / "figure1_decay_time.png", dpi=200)
+    blue, red = '#0492D2', '#CF123D'
+    eps, tau, err = data['epsilon'], data['tau1'], data['rel_underestimation_pct']
+    lo, hi, lk = data['lower_bound'], data['upper_bound'], data['lower_K']
+    fig, ax = axes(r'$\hat{\tau}_1$', .19, [.05, .10, .15])
+    ax.fill_between(eps, lk, hi, fc='#E3DFCD', lw=0)
+    ax.fill_between(eps, lo, hi, fc='#DEF1F9', lw=0)
+    ax.fill_between(eps, np.maximum(lo, lk), hi, fc='#ADCDCE', lw=0)
+    ax.plot(eps, lo, color='#185779', lw=.95)
+    ax.plot(eps, lk, color='#8D6632', lw=1)
+    ax.text(10**1.95, .129, r'$L_{\mathrm{plate}}$', va='top', ha='center', color='#185779')
+    ax.text(10**-.34, .033, r'$L_K$', va='center', color='#8D6632')
+    ax.axhline(1/J**2, color='black', ls=':', lw=.9)
+    ax.text(10**1.92, 1/J**2+.005, r'$j_{0,1}^{-2}$', ha='center')
+    ax.plot(eps, data['tau_harmonic'], '--', color=red, lw=1.8)
+    ax.plot(eps, tau, color=blue, lw=1.8)
+    ax.scatter([r['epsilon'] for r in table], [r['tau_brandt'] for r in table],
+               s=30, edgecolors='black', facecolors='white', zorder=5)
+    fig.savefig(out / 'figure1_decay_time.png', dpi=200)
     plt.close(fig)
 
-    # Figure 2
-    peak = max(sub, key=lambda d: d["rel_underestimation_pct"])
-    fig, ax = plt.subplots(figsize=(6.4, 4.0))
-    ax.plot(eps, err, lw=1.8)
-    ax.scatter([peak["epsilon"]], [peak["rel_underestimation_pct"]], color="k", s=28, zorder=5)
-    ax.set_xscale("log")
-    ax.set_xlim(1e-3, 1e3)
-    ax.set_ylim(0, 7.5)
-    ax.set_xlabel(r"$\varepsilon = b/a$")
-    ax.set_ylabel(r"$100(1 - \hat{\tau}_{\mathrm{h}}/\hat{\tau}_1)$ (%)")
-    fig.tight_layout()
-    fig.savefig(out_dir / "figure2_harmonic_error.png", dpi=200)
+    fig, ax = axes('Underestimation (%)', 7.3, [0, 2, 4, 6])
+    ax.plot(eps, err, color=red, lw=1.8)
+    p = np.argmax(err)
+    ax.scatter(eps[p], err[p], s=18, color='black', zorder=5)
+    fig.savefig(out / 'figure2_harmonic_error.png', dpi=200)
     plt.close(fig)
-    print(f"Saved comparison plots to {out_dir}/")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Reproduce Table 1 and numerical curves for Figures 1 and 2.")
-    parser.add_argument("--plots", action="store_true", help="Generate PNG comparison plots (requires Matplotlib).")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plots', action='store_true', help='also write Figures 1 and 2')
+    parser.add_argument('--legacy', action='store_true',
+                        help='audit data/sweep.csv alone in output/legacy (expected to fail K1)')
     args = parser.parse_args()
-
-    root = Path(__file__).resolve().parent
-    data_dir = root / "data"
-    out_dir = root / "output"
-    out_dir.mkdir(exist_ok=True)
-
-    table1 = build_table1(data_dir, out_dir)
-    sweep = check_sweep(data_dir, out_dir)
+    out = ROOT / 'output'
+    if args.legacy:
+        out /= 'legacy'
+    out.mkdir(exist_ok=True, parents=True)
+    table = table1(out)
+    print('Archived sweep' if args.legacy else 'Recomputed Q3 rows from data/fem_q3.csv')
+    data, passed = audit(sweep(args.legacy), out)
     if args.plots:
-        make_plots(table1, sweep, out_dir)
+        plots(table, data, out)
+    print(f'Outputs written to {out}')
+    if not passed:
+        raise SystemExit('Sweep checks failed. Inspect the signed margins in the output CSV.')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
