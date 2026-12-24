@@ -26,30 +26,65 @@ def write(path, rows):
         writer.writerows(rows)
 
 
-def table1(out):
-    """Convert the archived Lambda columns as in (5.5), retaining the P2 check."""
+def p2_cases(path, radius, divisions):
+    """Extract the fundamental even mode from either archive or a FreeFEM++ run."""
+    rows = [r for r in read(path)
+            if r['mode'] == '1' and r['parity'] == 'even'
+            and float(r['outer_radius']) == radius]
+    cases = {float(r['epsilon']): r for r in rows}
+    if len(rows) != 4 or set(cases) != {0.15, 0.30, 1.0, 3.0}:
+        raise ValueError(f'Expected four P2 benchmarks for R/a = {radius} in {path}')
+    for e, r in cases.items():
+        lam, t, q, cap, res = (float(r[k]) for k in ('lambda', 'T', 'q', 'Lambda', 'residual'))
+        if (r['method'] != 'FreeFEM_P2' or int(r['element_order']) != 2 or
+                int(r['Nr']) != divisions or int(r['Nz']) != max(12, int(divisions * min(e, 2))) or
+                int(r['ndof']) <= 0 or not 0 <= res < 1e-8 or not lam > 0 or
+                not np.allclose([t*lam, q/(e*lam), np.pi*cap/q], 1, atol=0, rtol=2e-12)):
+            raise ValueError(f'Inconsistent P2 record at epsilon={e} in {path}')
+    return cases
+
+
+def table1(out, fresh=None, refined=None):
+    """Use the same conversion of Lambda for all three columns of Table 1."""
     rows = read(DATA / 'brandt_comparison.csv')
-    p2 = {float(r['epsilon']): r for r in read(DATA / 'freefem_t01_t04_results.csv')
-          if r['mode'] == '1' and r['parity'] == 'even'}
-    if len(rows) != 4 or {float(r['epsilon']) for r in rows} != set(p2) or len(p2) != 4:
+    archive = DATA / 'freefem_t01_t04_results.csv'
+    p2 = p2_cases(archive, 40, 48)
+    fine = p2_cases(archive, 80, 96)
+    if len(rows) != 4 or {float(r['epsilon']) for r in rows} != set(p2):
         raise ValueError('Expected four matching benchmark aspect ratios')
     table = []
-    print('Table 1 derived from Lambda. The last columns check independently rounded P2 data.')
-    print(' eps    Spectral   FEM (P2)    Brandt    rel. diff   stored T   FEM minus T')
+    print('Table 1 and the refined P2 calculation. Differences are relative to the spectral times.')
+    print(' eps    Spectral   FEM (P2)    Brandt    rel. diff   refined T   rel. diff')
     for r in rows:
         e = float(r['epsilon'])
         sp, fem, br = (e / (np.pi * float(r[key])) for key in
                        ('Lambda_spectral', 'Lambda_FreeFEM_P2', 'Lambda_published_Brandt1998'))
-        diff = abs(fem / sp - 1)
         t = float(p2[e]['T'])
-        if float(p2[e]['Lambda']) != float(r['Lambda_FreeFEM_P2']):
-            raise ValueError(f'Inconsistent P2 Lambda at epsilon={e}')
-        print(f'{e:5.2f}  {sp:.7f}  {fem:.7f}  {br:.7f}   {diff:.2e}   {t:.7f}  {fem-t:+.3e}')
+        t_ref = float(fine[e]['T'])
+        if float(p2[e]['Lambda']) != float(r['Lambda_FreeFEM_P2']) or f'{t:.7f}' != f'{fem:.7f}':
+            raise ValueError(f'Inconsistent P2 eigenvalue or decay time at epsilon={e}')
+        diff, diff_ref = abs(fem / sp - 1), abs(t_ref / sp - 1)
+        if not (diff < 5e-5 and diff_ref < 1e-5):
+            raise ValueError(f'Check the spectral and P2 results at epsilon={e}')
+        print(f'{e:5.2f}  {sp:.7f}  {fem:.7f}  {br:.7f}   {diff:.2e}   {t_ref:.7f}  {diff_ref:.2e}')
         table.append(dict(epsilon=e, tau_spectral=sp, tau_fem=fem, tau_brandt=br,
-                          rel_diff_spectral_fem=diff, stored_T_p2=t, fem_minus_T_p2=fem-t))
+                          rel_diff_spectral_fem=diff, stored_T_p2=t, fem_minus_T_p2=fem-t,
+                          ndof=int(p2[e]['ndof']), tau_refined=t_ref, rel_diff_refined=diff_ref))
     write(out / 'table1_benchmark.csv', table)
-    if not all(0 <= r['rel_diff_spectral_fem'] < 5e-5 for r in table):
-        raise ValueError('Spectral and P2 times must agree to within 0.005%')
+    for path, radius, n, stored in [(fresh, 40, 48, p2), (refined, 80, 96, fine)]:
+        if path is None:
+            continue
+        test = p2_cases(path, radius, n)
+        print(f'Checking {path} against the FreeFEM++ 4.15 results at R/a = {radius}')
+        mismatch = []
+        for e, r in test.items():
+            change = abs(float(r['T']) / float(stored[e]['T']) - 1)
+            same_size = int(r['ndof']) == int(stored[e]['ndof'])
+            print(f"  epsilon={e:.2f}  DOFs={r['ndof']}  relative change={change:.3e}")
+            if not same_size or change > 1e-10:
+                mismatch.append(e)
+        if mismatch:
+            raise ValueError(f'Different mesh size or decay time at {mismatch}. Check the FreeFEM++ build.')
     return table
 
 
@@ -184,12 +219,14 @@ def main():
     parser.add_argument('--plots', action='store_true', help='also write Figures 1 and 2')
     parser.add_argument('--legacy', action='store_true',
                         help='audit data/sweep.csv alone in output/legacy (expected to fail K1)')
+    parser.add_argument('--p2', type=Path, help='check a fresh 40a FreeFEM++ CSV against Table 1')
+    parser.add_argument('--p2-refined', type=Path, help='check a fresh 80a FreeFEM++ CSV')
     args = parser.parse_args()
     out = ROOT / 'output'
     if args.legacy:
         out /= 'legacy'
     out.mkdir(exist_ok=True, parents=True)
-    table = table1(out)
+    table = table1(out, args.p2, args.p2_refined)
     print('Archived sweep' if args.legacy else 'Recomputed Q3 rows from data/fem_q3.csv')
     data, passed = audit(sweep(args.legacy), out)
     if args.plots:
